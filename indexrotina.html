@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meu Dia de Treino</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style id="css">
+/* VOICE: simples e direto, como um treinador falando do dia
+   IDEA: a ficha do dia presa no armário — uma linha do tempo de acordar a dormir
+   PICTURE: a linha do tempo do dia escolhido, com botões grandes de marcar
+   COLOUR and TYPE: branco + azul-piscina, laranja de destaque, verde para comida; Barlow Condensed + Barlow
+   LAYOUT: abas dos dias, placar do dia, linha do tempo; semana e explicações abaixo */
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f9,#0b1420);--card:light-dark(#fff,#13202f);--ink:light-dark(#0c1b2a,#e8eef5);--mute:light-dark(#5b6b7c,#93a4b6);--line:light-dark(#dbe3ea,#243446);--brand:light-dark(#0b4f7a,#5cc2f0);--acc:#ff5a1f;--food:light-dark(#1f8a4c,#4fd08a);--sleep:light-dark(#5a6aa8,#9aa8e6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",sans-serif;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,44px)}h2{font-size:28px;margin-bottom:6px}h3{font-size:21px}
+.wrap{max-width:860px;margin:0 auto;padding:clamp(18px,3vw,36px) 16px}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+.sub{color:var(--mute);margin:4px 0 0}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+button:hover{border-color:var(--brand)}:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.nav{display:flex;gap:6px}
+.tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:18px 0 14px}
+.tab{padding:6px 2px;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:15px}
+.tab small{font-weight:500;color:var(--mute);font-size:13px}
+.tab .mini{width:80%;height:5px;border-radius:9px;background:var(--line);overflow:hidden}.tab .mini i{display:block;height:100%;background:var(--acc)}
+.tab[aria-pressed=true]{background:var(--brand);color:light-dark(#fff,#0b1420);border-color:transparent}.tab[aria-pressed=true] small{color:inherit}
+.tab.hoje{border:2px solid var(--acc)}
+.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.score div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.score b{display:block;font:800 clamp(28px,6vw,40px)/1 "Barlow Condensed";white-space:nowrap}
+.score span{font-size:14px;color:var(--mute)}
+.line{list-style:none;margin:0;padding:0;position:relative}
+.line::before{content:"";position:absolute;left:61px;top:10px;bottom:10px;width:2px;background:var(--line)}
+.ev{display:grid;grid-template-columns:50px 26px minmax(0,1fr);gap:0 0;align-items:start;padding:6px 0}
+.ev time{font:600 18px "Barlow Condensed";padding-top:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dot{width:16px;height:16px;border-radius:50%;background:var(--c);margin:15px 0 0 4px;position:relative;z-index:1;box-shadow:0 0 0 4px var(--bg)}
+.box{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:12px;padding:10px 12px}
+.box .k{font-size:13px;font-weight:600;color:var(--c)}
+.box .t{font-weight:600;font-size:17px;line-height:1.25}
+.box .d{font-size:15px;margin-top:2px}
+.box .why{font-size:14px;color:var(--mute);margin-top:4px}
+.box .note{font-size:14px;margin-top:4px;color:var(--acc);font-weight:500}
+.acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.acts button{min-height:40px;font-size:15px}
+.acts .ok{background:var(--c);color:#fff;border-color:transparent}
+.ev.done .box{opacity:.65}.ev.done .t{text-decoration:line-through}
+.ev.miss .box{opacity:.5;border-left-style:dashed}.ev.miss .t{text-decoration:line-through}
+.ev.sleep .box{background:none;border:0;padding:12px 0 4px}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--c);color:#fff}
+.wkd{margin:8px 0 0;padding:0 12px;border-radius:10px;background:var(--bg)}.wkd summary{font:600 15px Barlow;min-height:42px;color:var(--c)}.wkd[open]{padding-bottom:10px}
+.wkd h4{margin:8px 0 2px;font-size:14px;color:var(--mute);font-weight:600}.wkd ul{margin:0;padding-left:18px;font-size:15px}.wkd li{margin:2px 0}.wkd .tip{font-size:14px;margin:8px 0 0;font-weight:500}
+.dayoff{margin-top:12px;width:100%;color:var(--mute)}
+section{margin-top:34px}
+.week .row{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:5px 0;font-size:14px}
+.week .row>b{font-family:"Barlow Condensed";font-size:18px}
+.bar{height:10px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--c)}
+.week .lab{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr);gap:10px;font-size:13px;color:var(--mute)}
+.log{list-style:none;padding:0;margin:6px 0 0;font-size:14px}.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 16px;margin-top:12px}
+summary{cursor:pointer;font:800 22px "Barlow Condensed";min-height:52px;display:flex;align-items:center}
+details[open]{padding-bottom:16px}
+.macros{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:8px 0 14px}
+.macros div{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.macros b{display:block;font:800 28px/1.05 "Barlow Condensed";color:var(--brand)}.macros span{font-size:14px;color:var(--mute)}
+.plate{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:8px 0 14px}
+.plate svg{width:150px;height:150px;flex:none}
+ul.rules{padding-left:20px;margin:6px 0}ul.rules li{margin:5px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--mute)}
+.tpl{display:grid;gap:8px;margin-top:10px}
+.tr2{display:grid;grid-template-columns:76px 96px 124px minmax(0,1fr) 74px 112px 44px;gap:6px;align-items:center}
+.tr2 input,.tr2 select{min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;width:100%}
+@media(max-width:760px){.tr2{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 0;border-bottom:1px solid var(--line)}.tr2 .tt{grid-column:1/-1}}
+.hint{font-size:14px;color:var(--mute)}
+@media(max-width:600px){.tab{font-size:14px}.tab small{font-size:12px}.score span{font-size:13px}table{font-size:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<main class="wrap">
+  <div class="top">
+    <div><h1 id="title">Meu dia</h1><p class="sub" id="sub"></p></div>
+    <div class="nav"><button id="cur">Voltar pra hoje</button></div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="score" id="score"></div>
+  <ol class="line" id="line"></ol>
+  <button class="dayoff" id="dayoff">Perdi os treinos de hoje (trabalho, imprevisto…) — remanejar tudo</button>
+
+  <section class="week">
+    <h2>Próximos 7 dias</h2>
+    <div class="lab"><span></span><span>Treinos feitos</span><span>Feitos · minutos</span></div>
+    <div id="week"></div>
+    <h3 style="margin-top:18px">Treinos remanejados</h3>
+    <ul class="log" id="log"></ul>
+  </section>
+
+  <section>
+    <details>
+      <summary>Esforço e zonas: como saber se estou no ritmo certo</summary>
+      <table><thead><tr><th>Nome no treino</th><th>Como se sente</th></tr></thead><tbody>
+        <tr><td>Leve / solto (2–3 de 10)</td><td>Conversa normal, poderia ir o dia todo</td></tr>
+        <tr><td>Z2 (4 de 10)</td><td>Fala frases inteiras, respiração um pouco mais rápida</td></tr>
+        <tr><td>Ritmo de prova (6–7 de 10)</td><td>Só fala poucas palavras; dá pra manter 20–40 min</td></tr>
+        <tr><td>Forte / tiro (8 de 10)</td><td>Não dá pra conversar; aguenta poucos minutos</td></tr>
+      </tbody></table>
+      <p class="hint">A maior parte da semana é leve ou Z2. Só os treinos-chave são fortes — é isso que evita lesão e cansaço acumulado.</p>
+    </details>
+    <details>
+      <summary>Como funciona o “Não fiz”</summary>
+      <ul class="rules">
+        <li>O treino vai para o <b>dia mais leve que ainda sobra</b> na semana, logo depois de outro treino.</li>
+        <li>Não junta dois treinos da mesma modalidade nem dois fortes no mesmo dia.</li>
+        <li>Se o dia já estiver pesado, ele fica <b>mais curto</b>.</li>
+        <li>Treino-chave sem espaço vai pro início da semana seguinte; treino leve sem espaço é descartado.</li>
+        <li>Jiu, futevôlei e pilates têm horário fixo: só ficam marcados como perdidos.</li>
+      </ul>
+    </details>
+    <details id="tpld">
+      <summary>Editar meus treinos</summary>
+      <p class="hint">Esse é o modelo de toda semana nova. Depois de mudar, toque em “Aplicar agora” para refazer a semana do dia escolhido (zera as marcações dela).</p>
+      <div class="tpl" id="tpl"></div>
+      <div class="nav" style="margin-top:12px;flex-wrap:wrap"><button id="add">+ Adicionar treino</button><button id="apply">Aplicar agora</button></div>
+    </details>
+  </section>
+</main>
+</div>
+<script id="state" type="application/json">null</script>
+<script id="main">
+{
+const SHELL=document.getElementById('app').outerHTML;
+const MODS={nat:['Natação','#0a8fb3'],bike:['Pedal','#e07a00'],run:['Corrida','#d6283b'],brick:['Brick','#7a3fb0'],musc:['Musculação','#4b5d73'],jiu:['Jiu-jitsu','#1d3fa6'],fut:['Futevôlei','#b88a00'],pil:['Pilates','#d14d8b']};
+const DAYS=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+const PTS={leve:1,moderado:2,forte:3};
+const BASE=[
+[0,'05:00','bike','Pedal — Z2 contínuo',60,'moderado'],[0,'12:30','musc','Musculação — superiores',45,'moderado'],[0,'20:00','jiu','Jiu-jitsu',90,'forte',1],
+[1,'06:00','run','Corrida — intervalado (tiros)',45,'forte',0,1],[1,'12:30','musc','Musculação — core + inferiores leve',40,'moderado'],[1,'21:00','fut','Futevôlei',90,'moderado',1],
+[2,'06:30','nat','Natação — técnica e educativos',40,'moderado'],[2,'12:30','musc','Musculação — core + mobilidade',30,'leve'],[2,'20:00','jiu','Jiu-jitsu',90,'forte',1],
+[3,'06:00','nat','Natação — séries de ritmo',45,'forte',0,1],[3,'12:30','musc','Musculação — superiores',45,'moderado'],[3,'21:00','fut','Futevôlei',90,'moderado',1],
+[4,'06:30','run','Corrida — rodagem leve Z2',35,'leve'],[4,'12:30','musc','Musculação — core curto',20,'leve'],[4,'14:00','pil','Pilates',60,'leve',1],[4,'20:00','jiu','Jiu-jitsu',90,'forte',1],
+[5,'05:00','brick','Brick — pedal longo + corrida de transição',140,'moderado',0,1],[5,'17:00','musc','Mobilidade / alongamento',20,'leve'],
+[6,'07:00','run','Corrida longa Z2',70,'moderado',0,1],[6,'10:00','nat','Natação leve (opcional)',30,'leve'],[6,'17:00','musc','Musculação — inferiores',40,'moderado']
+].map((r,i)=>({id:'t'+i,d:r[0],t:r[1],mod:r[2],title:r[3],dur:r[4],int:r[5],fixed:!!r[6],key:!!r[7]}));
+const ROT=[
+ {wake:'04:30',bed:'22:30'},
+ {wake:'05:20',bed:'23:15'},
+ {wake:'05:50',bed:'22:30'},
+ {wake:'05:20',bed:'23:15'},
+ {wake:'05:50',bed:'22:15'},
+ {wake:'04:30',bed:'21:30',nap:'Cochilo de 30–40 min depois do almoço'},
+ {wake:'06:00',bed:'21:30'}
+];
+const COACH={coach:true,tip:'Treino com o professor. Leve 750 ml de água.'};
+const WORK={
+t0:{warm:['10 min bem leve, cadência 85–90 rpm'],main:['40 min em Z2 (esforço 4/10, dá pra conversar em frases)','A cada 10 min: 1 min de cadência alta (100+ rpm), sem aumentar a força'],cool:['10 min soltando, marcha leve'],tip:'É treino de base: se a respiração apertar, diminua. 1 caramanhola de água.'},
+t1:{warm:['5 min de mobilidade de ombro: rotação de braços, elástico puxando pro peito'],main:['Supino com halteres — 3×10','Remada curvada — 3×10','Desenvolvimento com halteres — 3×10','Puxada na frente — 3×10','Rosca direta + tríceps na corda, um seguido do outro — 2×12','Prancha — 3×30 s'],cool:['Alongar peito e costas, 1 min cada'],tip:'Descanso de 60–90 s. Carga certa: termina a série sentindo que faria mais 2.'},
+t2:COACH,
+t3:{warm:['12 min de trote leve','Educativos 2× cada: skipping, anfersen (calcanhar no bumbum), elevação de joelho','3 acelerações de 20 s'],main:['6 × 400 m forte (esforço 8/10) com 1 min 30 s de trote entre eles','Sem pista? 6 × 2 min forte com 1 min 30 s de trote'],cool:['8 min de trote bem leve'],tip:'O 6º tiro tem que sair no mesmo ritmo do 1º. Se cair muito, comece mais devagar na próxima semana.'},
+t4:{warm:['5 min de bike ou escada leve + 10 agachamentos sem peso'],main:['Agachamento goblet — 3×12','Afundo alternado — 3×10 cada perna','Elevação pélvica — 3×12','Panturrilha em pé — 3×15','Prancha lateral — 3×25 s cada lado','Dead bug — 3×10'],cool:['Alongar quadríceps e posterior, 1 min cada'],tip:'Carga moderada: hoje teve tiro de manhã. O objetivo é manter a força, não destruir a perna.'},
+t5:COACH,
+t6:{warm:['200 m de crawl fácil'],main:['Educativos 8 × 25 m (20 s de descanso): 2 braçada de um braço só, 2 cabeça fora d’água, 2 respirando a cada 3 braçadas, 2 nado completo alongando bem a braçada','4 × 100 m confortável respirando a cada 3, 30 s de descanso'],cool:['100 m solto (costas ou crawl)'],tip:'Total ~900 m. Foco em técnica, não em velocidade: braçada longa e corpo reto.'},
+t7:{warm:['Gato-vaca — 10 vezes'],main:['Quadril 90/90 — 8 de cada lado','Ponte — 3×12','Bird-dog (braço e perna opostos) — 3×10','Prancha — 3×40 s'],cool:['Alongar posterior de coxa e flexor do quadril, 1 min cada lado'],tip:'Treino de recuperação: devagar e controlado.'},
+t8:COACH,
+t9:{warm:['200 m de crawl fácil + 100 m de pernada com prancha','4 × 25 m forte, 20 s de descanso'],main:['10 × 50 m em ritmo de prova (esforço 7–8/10), 30 s de descanso','1 × 200 m em ritmo constante, sem parar'],cool:['100 m bem solto'],tip:'Total ~1.100 m. Os 50 m são o ritmo dos seus 500 m de prova: forte, mas igual do 1º ao 10º.'},
+t10:{warm:['5 min de mobilidade de ombro com elástico'],main:['Flexão de braço — 3 séries, parando 2 antes do máximo','Remada unilateral com halter — 3×10 cada','Desenvolvimento Arnold — 3×10','Puxada com pegada neutra — 3×10','Face pull (corda na polia alta) — 3×15','Pallof press (anti-rotação) — 3×10 cada lado'],cool:['Alongar ombro e peito, 1 min cada'],tip:'Face pull e remada protegem o ombro da natação e do jiu. Não pule.'},
+t11:COACH,
+t12:{warm:['5 min caminhando e trotando'],main:['25 min em Z2 (conversando tranquilo)'],cool:['5 min solto + alongamento leve de panturrilha'],tip:'Corrida de recuperação. Se estiver muito cansado do jiu, pode trocar por 30 min de caminhada rápida.'},
+t13:{warm:['1 min de polichinelo leve'],main:['3 voltas sem pausa: prancha 30 s, dead bug 10, ponte de uma perna 8 cada, superman 10'],cool:['Respiração lenta 1 min'],tip:'Curto de propósito: hoje ainda tem pilates e jiu.'},
+t14:COACH,
+t15:COACH,
+t16:{warm:['Pedal: 15 min leve subindo a cadência aos poucos'],main:['Pedal: 90 min em Z2, com 3 × 8 min em ritmo de prova (6–7/10) e 5 min leve entre eles','Transição: deixe o tênis pronto e troque em menos de 2 min','Corrida: 5 min achando o ritmo, 10 min em ritmo de prova, 5 min de trote'],cool:['5 min caminhando + alongamento'],tip:'É o treino mais importante da semana. A perna “pesada” no começo da corrida é normal: passa em 5 min.'},
+t17:{warm:['Gato-vaca — 10'],main:['Quadril 90/90 — 8 cada lado','Alongamento de flexor do quadril — 1 min cada','Panturrilha na parede — 1 min cada','Peito na porta — 1 min'],cool:['Deitar de pernas pra cima na parede — 3 min'],tip:'Recupera do brick. Sem pressa.'},
+t18:{warm:['10 min de trote bem leve'],main:['55 min em Z2 (conversando)','Se cansar, pode caminhar 1 min a cada 10 min'],cool:['5 min solto'],tip:'Ritmo lento de propósito: o longão ensina o corpo a queimar gordura.'},
+t19:{warm:['100 m bem solto'],main:['600 m contínuos alternando 100 m de crawl e 50 m de costas'],cool:['100 m solto'],tip:'Opcional. É natação de recuperação, sem esforço.'},
+t20:{warm:['5 min de bike leve + 10 agachamentos sem peso'],main:['Agachamento (livre ou goblet) — 4×8','Levantamento terra romeno — 3×10','Agachamento búlgaro — 3×8 cada perna','Elevação pélvica — 3×10','Panturrilha — 3×15','Prancha copenhagen (adutor) — 2×20 s cada'],cool:['Alongar quadril e posterior, 1 min cada'],tip:'É o dia de perna mais pesado: segunda começa com pedal leve, dá tempo de recuperar.'}
+};
+const FOOD='var(--food)',SLEEP='var(--sleep)';
+const PTS_W={leve:'leve',moderado:'moderado',forte:'forte'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const monday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+const addDays=(k,n)=>{const [y,m,dd]=k.split('-').map(Number);return new Date(y,m-1,dd+n)};
+const fmt=d=>pad(d.getDate())+'/'+pad(d.getMonth()+1);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const FULL=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+
+let embedded=null;try{embedded=JSON.parse(document.getElementById('state').textContent)}catch(e){}
+let local=null;try{local=JSON.parse(localStorage.getItem('treino-state')||'null')}catch(e){}
+let S=(local&&(!embedded||local.upd>embedded.upd))?local:embedded;
+if(!S)S={template:BASE,weeks:{},upd:0,v:2};
+const todayKey=iso(monday(new Date()));
+const todayIdx=(new Date().getDay()+6)%7;
+const untouched=w=>!w.log.length&&w.items.every(i=>i.status==='todo'&&!i.moved)&&!Object.keys(w.meals||{}).length;
+if((S.v||1)<2){S.template=BASE;for(const k in S.weeks){if(k>todayKey||untouched(S.weeks[k]))delete S.weeks[k]}S.v=2}
+let view=todayKey,vday=todayIdx,sel=0;
+const offDate=o=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate()+o)};
+const keyOf=o=>iso(monday(offDate(o))),dayOf=o=>(offDate(o).getDay()+6)%7;
+function setSel(o){sel=o;view=keyOf(o);vday=dayOf(o)}
+
+function week(k){
+  if(!S.weeks[k])S.weeks[k]={items:S.template.map(t=>({...t,iid:uid(),status:'todo'})),log:[],meals:{}};
+  if(!S.weeks[k].meals)S.weeks[k].meals={};
+  return S.weeks[k];
+}
+const active=i=>i.status!=='miss';
+const load=i=>PTS[i.int]*i.dur/60;
+const dayLoad=(w,d)=>w.items.filter(i=>i.d===d&&active(i)).reduce((a,i)=>a+load(i),0);
+const minOf=t=>{const [h,m]=String(t).split(':').map(Number);return (h||0)*60+(m||0)};
+const toT=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
+function firstFreeDay(k){if(k<todayKey)return 7;if(k>todayKey)return 0;return todayIdx}
+
+function candidates(k,item,fromDay){
+  const w=week(k),out=[];
+  for(let d=Math.max(fromDay,firstFreeDay(k));d<7;d++){
+    const day=w.items.filter(i=>i.d===d&&active(i)&&i.iid!==item.iid);
+    const L=dayLoad(w,d);
+    let dur=item.dur;if(L>3)dur=Math.max(20,Math.round(item.dur*0.7/5)*5);
+    const add=PTS[item.int]*dur/60;
+    if(L+add>10)continue;
+    let score=L+add;
+    if(day.some(i=>i.mod===item.mod||(item.mod==='brick'&&(i.mod==='bike'||i.mod==='run'))))score+=item.mod==='musc'?3:6;
+    if(item.int==='forte'&&day.some(i=>i.int==='forte'))score+=4;
+    if(item.int==='forte'&&w.items.some(i=>i.d===d+1&&active(i)&&i.key))score+=2;
+    score+=0.25*(d-fromDay);
+    out.push({k,d,dur,score,day});
+  }
+  return out;
+}
+function reschedule(k,item){
+  const w=week(k);
+  item.prevNote=item.note||'';item.status='miss';
+  if(item.fixed){w.log.push(`${DAYS[item.d]}: ${item.title} — aula de horário fixo, marcada como perdida.`);return}
+  let c=candidates(k,item,item.d+1);
+  const important=item.key||item.int==='forte'||item.dur>=60;
+  if(!c.length&&important){const nk=iso(addDays(k,7));c=candidates(nk,item,0).filter(x=>x.d<=2)}
+  if(!c.length){item.note='Descartado: não cabe na semana sem sobrecarregar';w.log.push(`${DAYS[item.d]}: ${item.title} — descartado.`);return}
+  c.sort((a,b)=>a.score-b.score);
+  const best=c[0],tw=week(best.k);
+  const train=best.day.filter(i=>!i.fixed).sort((a,b)=>load(a)-load(b));
+  let t=item.t,note='Veio de '+FULL[item.d].toLowerCase()+(best.k!==k?' da semana passada':'');
+  if(train.length){const host=train[0];t=toT(minOf(host.t)+host.dur);note+=`, logo depois de “${host.title}”`}
+  if(best.dur<item.dur)note+=` · encurtado de ${item.dur} para ${best.dur} min`;
+  const child={...item,iid:uid(),d:best.d,t,dur:best.dur,status:'todo',parent:item.iid,moved:true,note,prevNote:''};
+  tw.items.push(child);
+  item.note='Movido para '+FULL[best.d].toLowerCase()+' às '+t+(best.k!==k?' (próxima semana)':'');
+  item.child=child.iid;item.childWeek=best.k;
+  w.log.push(`${DAYS[item.d]}: ${item.title} → ${DAYS[best.d]}${best.k!==k?' da próxima semana':''} às ${t}${best.dur<item.dur?` (${best.dur} min)`:''}.`);
+}
+function undo(k,item){
+  const w=week(k);
+  if(item.child){const cw=week(item.childWeek);const ch=cw.items.find(i=>i.iid===item.child);if(ch&&ch.child)undo(item.childWeek,ch);cw.items=cw.items.filter(i=>i.iid!==item.child)}
+  delete item.child;delete item.childWeek;item.note=item.prevNote||'';item.status='todo';
+}
+
+function dayStats(w,d){
+  const tr=w.items.filter(i=>i.d===d&&!i.child);
+  const tDone=tr.filter(i=>i.status==='done').length;
+  const mins=tr.filter(i=>i.status==='done').reduce((a,i)=>a+i.dur,0);
+  const plan=w.items.filter(i=>i.d===d&&i.status!=='miss').reduce((a,i)=>a+i.dur,0);
+  return {tr:tr.length,tDone,mins,plan};
+}
+function render(){
+  setSel(sel);const w=week(view);const date=offDate(sel);const isToday=sel===0;
+  document.getElementById('title').textContent=isToday?'Meu dia — hoje':FULL[vday];
+  document.getElementById('sub').textContent=`${FULL[vday]}, ${fmt(date)}${sel===1?' · amanhã':sel>1?` · daqui a ${sel} dias`:''}`;
+  document.getElementById('tabs').innerHTML=[0,1,2,3,4,5,6].map(o=>{const ww=week(keyOf(o)),d=dayOf(o),st=dayStats(ww,d);const p=Math.round(st.tDone/Math.max(1,st.tr)*100);
+    return `<button class="tab${o===0?' hoje':''}" data-o="${o}" aria-pressed="${o===sel}">${o===0?'Hoje':DAYS[d]}<small>${fmt(offDate(o))}</small><span class="mini"><i style="width:${p}%"></i></span></button>`}).join('');
+  const r=ROT[vday],st=dayStats(w,vday);
+  document.getElementById('score').innerHTML=`<div><b>${st.tDone}/${st.tr}</b><span>treinos feitos</span></div><div><b>${st.mins} min</b><span>treinados no dia</span></div><div><b>${r.wake}–${r.bed}</b><span>acordar e dormir</span></div>`;
+  const ev=[];
+  ev.push({t:r.wake,kind:'wake'});
+  w.items.filter(i=>i.d===vday).forEach(i=>ev.push({t:i.t,kind:'train',i}));
+  if(r.nap)ev.push({t:'14:00',kind:'nap'});
+  ev.push({t:r.bed,kind:'bed'});
+  ev.sort((a,b)=>minOf(a.t)-minOf(b.t)||(a.kind==='train'?-1:1));
+  document.getElementById('line').innerHTML=ev.map(e=>{
+    if(e.kind==='wake'||e.kind==='bed'||e.kind==='nap'){const txt=e.kind==='wake'?'Acordar':e.kind==='bed'?'Dormir — celular longe 30 min antes':r.nap;
+      return `<li class="ev sleep" style="--c:${SLEEP}"><time>${esc(e.t)}</time><span class="dot"></span><div class="box"><span class="t">${esc(txt)}</span></div></li>`}
+    const i=e.i;const [n,c]=MODS[i.mod]||['Treino','#888'];const cls=i.status==='done'?' done':i.status==='miss'?' miss':'';
+    const acts=i.status==='todo'?`<button class="ok" data-a="done" data-i="${i.iid}">Fiz</button><button data-a="miss" data-i="${i.iid}">Não fiz</button>`:`<span class="chip" style="--c:${i.status==='done'?c:'#888'}">${i.status==='done'?'Feito':'Não fiz'}</span><button data-a="undo" data-i="${i.iid}">Desfazer</button>`;
+    return `<li class="ev${cls}" style="--c:${c}"><time>${esc(i.t)}</time><span class="dot"></span><div class="box"><div class="k">${n}${i.fixed?' · horário fixo':''}${i.key?' · treino-chave':''}</div><div class="t">${esc(i.title)}</div><div class="d">${i.dur} min · intensidade ${esc(i.int)}</div>${i.note?`<div class="note">${esc(i.note)}</div>`:''}${wk(i)}<div class="acts">${acts}</div></div></li>`;
+  }).join('');
+  const anyTodo=w.items.some(i=>i.d===vday&&i.status==='todo');
+  const off=document.getElementById('dayoff');off.hidden=!anyTodo;off.textContent=`Perdi os treinos de ${isToday?'hoje':FULL[vday].toLowerCase()} (trabalho, imprevisto…) — remanejar tudo`;
+  document.getElementById('week').innerHTML=[0,1,2,3,4,5,6].map(o=>{const d=dayOf(o),s=dayStats(week(keyOf(o)),d);const n=o===0?'Hoje':DAYS[d];return `<div class="row"><b>${n}</b><div class="bar" style="--c:var(--brand)" title="${s.tDone}/${s.tr}"><i style="width:${s.tDone/Math.max(1,s.tr)*100}%"></i></div><span style="font-size:14px;color:var(--mute);white-space:nowrap">${s.tDone}/${s.tr} · ${s.mins} min</span></div>`}).join('');
+  const logs=[...new Set([0,6].map(keyOf))].flatMap(k=>week(k).log);
+  document.getElementById('log').innerHTML=logs.length?logs.slice().reverse().map(l=>`<li>${esc(l)}</li>`).join(''):'<li class="hint">Nada remanejado por enquanto.</li>';
+  renderTpl();
+}
+function wk(i){
+  const W=WORK[i.id];if(!W)return '';
+  if(W.coach)return `<div class="why">${esc(W.tip)}</div>`;
+  const tpl=S.template.find(x=>x.id===i.id);const base=tpl?tpl.dur:i.dur;
+  const short=i.dur<base?`<p class="note">Encurtado para ${i.dur} min: mantenha aquecimento e volta à calma e corte o bloco principal.</p>`:'';
+  const ul=(h,a)=>`<h4>${h}</h4><ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+  return `<details class="wkd"><summary>Ver o treino</summary>${short}${ul('Aquecimento',W.warm)}${ul('Parte principal',W.main)}${ul('Volta à calma',W.cool)}<p class="tip">${esc(W.tip)}</p></details>`;
+}
+function renderTpl(){
+  if(document.getElementById('tpl').contains(document.activeElement))return;
+  const t=S.template.slice().sort((a,b)=>a.d-b.d||minOf(a.t)-minOf(b.t));
+  document.getElementById('tpl').innerHTML=t.map(r=>`<div class="tr2" data-id="${esc(r.id)}">
+   <select data-f="d" aria-label="Dia">${DAYS.map((n,d)=>`<option value="${d}"${d===r.d?' selected':''}>${n}</option>`).join('')}</select>
+   <input data-f="t" type="time" value="${esc(r.t)}" aria-label="Horário">
+   <select data-f="mod" aria-label="Modalidade">${Object.entries(MODS).map(([k,[n]])=>`<option value="${k}"${k===r.mod?' selected':''}>${n}</option>`).join('')}</select>
+   <input class="tt" data-f="title" value="${esc(r.title)}" aria-label="Treino">
+   <input data-f="dur" type="number" min="5" step="5" value="${r.dur}" aria-label="Minutos">
+   <select data-f="int" aria-label="Intensidade">${Object.keys(PTS).map(k=>`<option${k===r.int?' selected':''}>${k}</option>`).join('')}</select>
+   <button data-a="del" aria-label="Remover">×</button></div>`).join('');
+}
+
+let pubTimer=null;
+function save(){
+  S.upd=Date.now();for(const k in S.weeks){if(k!==todayKey&&k!==keyOf(6)&&untouched(S.weeks[k]))delete S.weeks[k]}
+  try{localStorage.setItem('treino-state',JSON.stringify(S))}catch(e){}
+  clearTimeout(pubTimer);pubTimer=setTimeout(publish,2500);
+}
+async function publish(){
+  try{
+    const a=await claude.use('artifact');if(!a)return;
+    const head=`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Meu Dia de Treino</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">`;
+    const doc=`<!DOCTYPE html>\n<html lang="pt-BR">\n<head>\n${head}\n${document.getElementById('css').outerHTML}\n</head>\n<body>\n${SHELL}\n<script id="state" type="application/json">${JSON.stringify(S).replace(/</g,'\\u003c')}<\/script>\n${document.getElementById('main').outerHTML}\n</body>\n</html>`;
+    await a.publish(doc);
+  }catch(e){}
+}
+document.getElementById('line').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;const w=week(view);
+  {const it=w.items.find(i=>i.iid===b.dataset.i);if(!it)return;
+    if(a==='done')it.status='done';else if(a==='miss')reschedule(view,it);
+    else if(a==='undo'){if(it.status==='done')it.status='todo';else{undo(view,it);w.log.push(`${DAYS[it.d]}: desfeito — ${it.title}.`)}}}
+  save();render();
+});
+document.getElementById('dayoff').onclick=()=>{week(view).items.filter(i=>i.d===vday&&i.status==='todo').forEach(i=>reschedule(view,i));save();render()};
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(!b)return;setSel(+b.dataset.o);render()});
+const tplEl=document.getElementById('tpl');
+tplEl.addEventListener('change',e=>{
+  const row=e.target.closest('.tr2');if(!row)return;const r=S.template.find(x=>x.id===row.dataset.id);if(!r)return;
+  const f=e.target.dataset.f;let v=e.target.value;if(f==='d'||f==='dur')v=Math.max(f==='dur'?5:0,parseInt(v)||0);
+  r[f]=v;if(f==='mod')r.fixed=['jiu','fut','pil'].includes(v);save();
+});
+tplEl.addEventListener('click',e=>{const b=e.target.closest('[data-a=del]');if(!b)return;const id=b.closest('.tr2').dataset.id;S.template=S.template.filter(x=>x.id!==id);save();b.blur();renderTpl()});
+tplEl.addEventListener('focusout',()=>setTimeout(()=>{if(!tplEl.contains(document.activeElement))renderTpl()},0));
+document.getElementById('add').onclick=()=>{S.template.push({id:'t'+uid(),d:0,t:'06:00',mod:'run',title:'Novo treino',dur:30,int:'leve',fixed:false,key:false});save();renderTpl()};
+document.getElementById('apply').onclick=()=>{delete S.weeks[view];save();render()};
+document.getElementById('cur').onclick=()=>{setSel(0);render()};
+render();
+}
+</script>
+</body>
+</html>
