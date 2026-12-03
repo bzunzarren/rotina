@@ -45,11 +45,18 @@ function itemsOf(who,k){
   return [...plan.sort((a,b)=>sortKey(a.t)-sortKey(b.t)),...ex];
 }
 const countable=i=>i.mod!=='rest';
+// Metas da semana: km (corrida, natação), minutos (pedal) e dias (musculação, pilates)
+const GOALS=[{mod:'run',unit:'km'},{mod:'bike',unit:'min'},{mod:'nat',unit:'km'},{mod:'musc',unit:'dias'},{mod:'pil',unit:'dias'}];
+const isKm=m=>m==='run'||m==='nat';
+const fmtU=(v,u)=>u==='km'?num(v)+' km':u==='min'?num(v,0)+' min':num(v,0)+(v==1?' dia':' dias');
 function weekTotals(who,w){
-  let km=0,min=0;
-  for(const k of DATES)if(weekOf(k)===w)for(const i of itemsOf(who,k))if(i.status==='done'){if(i.mod==='run')km+=toNum(i.km);if(i.mod==='bike')min+=toNum(i.min)}
-  const m={...C.metas[w],...(STATES[who].metas[w]||{})};
-  return {km,min,goalKm:+m.km||0,goalMin:+m.min||0};
+  const v={run:0,bike:0,nat:0,musc:0,pil:0},days={musc:new Set(),pil:new Set()};
+  for(const k of DATES)if(weekOf(k)===w)for(const i of itemsOf(who,k))if(i.status==='done'){
+    if(isKm(i.mod))v[i.mod]+=toNum(i.km);else if(i.mod==='bike')v.bike+=toNum(i.min);else if(days[i.mod])days[i.mod].add(k)}
+  v.musc=days.musc.size;v.pil=days.pil.size;
+  const own=STATES[who].metas[w]||{};
+  const g={...C.metas[w],...('km' in own?{run:own.km,bike:own.min}:{}),...own};
+  return {v,g};
 }
 
 // ---- Servidor ----
@@ -101,7 +108,7 @@ function render(){
     return `<button class="tab${k===today?' hoje':''}" data-k="${k}" aria-pressed="${k===sel}">${k===today?'Hoje':DAYS[dow(k)]}<small>${fmt(k)}</small><span class="mini"><i style="width:${p}%"></i></span></button>`}).join('');
   const its=itemsOf(viewWho,sel),cnt=its.filter(countable),dn=cnt.filter(i=>i.status==='done').length;
   const wt=weekTotals(viewWho,w);
-  document.getElementById('score').innerHTML=`<div><b>${dn}/${cnt.length}</b><span>treinos feitos no dia</span></div><div><b>${num(wt.km)}<small>/${num(wt.goalKm)} km</small></b><span>corrida na semana</span></div><div><b>${num(wt.min,0)}<small>/${num(wt.goalMin,0)} min</small></b><span>pedal na semana</span></div>`;
+  document.getElementById('score').innerHTML=`<div><b>${dn}/${cnt.length}</b><span>treinos feitos no dia</span></div><div><b>${num(wt.v.run)}<small>/${num(+wt.g.run||0)} km</small></b><span>corrida na semana</span></div><div><b>${num(wt.v.bike,0)}<small>/${num(+wt.g.bike||0,0)} min</small></b><span>pedal na semana</span></div>`;
   document.getElementById('line').innerHTML=its.length?its.map(card).join(''):`<li class="hint" style="padding:10px 0">${inCycle?'Sem treino neste dia.':'Fora do ciclo de 21 dias.'}</li>`;
   renderAdd();renderGoals();renderHist();
 }
@@ -116,14 +123,14 @@ function card(i){
   if(i.mod==='run'&&!i.extra)title=/brick/i.test(i.title)?`Corrida (brick) — ${i.dur} min`:`Corrida — ~${i.dur} min`;
   if(i.mod==='nat'&&!i.extra)title=`Natação — ~${i.dur} min`;
   if(i.extra)title=`${n}${i.note?' — '+i.note:''}`;
-  const res=i.status==='done'?[i.mod==='run'&&toNum(i.km)?num(i.km)+' km':'',i.mod==='bike'&&toNum(i.min)?num(i.min,0)+' min':'',i.extra&&i.mod!=='run'&&i.mod!=='bike'&&toNum(i.min)?num(i.min,0)+' min':''].filter(Boolean).join(' · '):'';
+  const res=i.status==='done'?[isKm(i.mod)&&toNum(i.km)?num(i.km)+' km':'',(i.mod==='bike'||i.extra)&&toNum(i.min)?num(i.min,0)+' min':''].filter(Boolean).join(' · '):'';
   let acts='';
   if(ro)acts=`<span class="chip" style="--c:${i.status==='done'?c:'#888'}">${i.status==='done'?'Feito'+(res?' · '+res:''):i.status==='miss'?'Não fez':'A fazer'}</span>`;
-  else if(asking===i.id){const isRun=i.mod==='run';const cur=isRun?(toNum(i.km)?num(i.km):''):(toNum(i.min)?num(i.min,0):(i.dur||''));
-    acts=`<form class="ask" data-i="${i.id}"><label>${isRun?'Quantos km?':'Quantos minutos?'}<input name="v" inputmode="decimal" value="${cur}" placeholder="${isRun?'ex: 3,5':''}" required></label><button class="ok" type="submit">Salvar</button><button type="button" data-a="cancel">Cancelar</button></form>`}
+  else if(asking===i.id){const isRun=isKm(i.mod);const cur=isRun?(toNum(i.km)?num(i.km):''):(toNum(i.min)?num(i.min,0):(i.dur||''));
+    acts=`<form class="ask" data-i="${i.id}"><label>${isRun?'Quantos km?':'Quantos minutos?'}<input name="v" inputmode="decimal" value="${cur}" placeholder="${isRun?(i.mod==='nat'?'ex: 0,8':'ex: 3,5'):''}" required></label><button class="ok" type="submit">Salvar</button><button type="button" data-a="cancel">Cancelar</button></form>`}
   else if(i.extra)acts=`<span class="chip" style="--c:${c}">Feito${res?' · '+res:''}</span><button data-a="edit" data-i="${i.id}">Editar</button><button data-a="delx" data-i="${i.id}">Remover</button>`;
   else if(i.status==='todo')acts=`<button class="ok" data-a="done" data-i="${i.id}">Fiz</button><button data-a="miss" data-i="${i.id}">Não fiz</button>`;
-  else acts=`<span class="chip" style="--c:${i.status==='done'?c:'#888'}">${i.status==='done'?'Feito'+(res?' · '+res:''):'Não fiz'}</span>${i.status==='done'&&(i.mod==='run'||i.mod==='bike')?`<button data-a="edit" data-i="${i.id}">Editar ${i.mod==='run'?'km':'min'}</button>`:''}<button data-a="undo" data-i="${i.id}">Desfazer</button>`;
+  else acts=`<span class="chip" style="--c:${i.status==='done'?c:'#888'}">${i.status==='done'?'Feito'+(res?' · '+res:''):'Não fiz'}</span>${i.status==='done'&&(isKm(i.mod)||i.mod==='bike')?`<button data-a="edit" data-i="${i.id}">Editar ${isKm(i.mod)?'km':'min'}</button>`:''}<button data-a="undo" data-i="${i.id}">Desfazer</button>`;
   return `<li class="ev${cls}" style="--c:${c}"><time>${esc(/^\d\d:\d\d$/.test(i.t)?i.t:'')}</time><span class="dot"></span><div class="box"><div class="k">${n}${i.t&&!/^\d\d:\d\d$/.test(i.t)?' · '+esc(i.t):''}${i.fixed?' · horário fixo':''}${i.extra?' · treino extra':''}</div><div class="t">${esc(title)}</div>${desc?`<div class="d">${esc(desc)}</div>`:''}${i.obs?`<div class="why">${esc(i.obs)}</div>`:''}<div class="acts">${acts}</div></div></li>`;
 }
 function renderAdd(){
@@ -132,38 +139,38 @@ function renderAdd(){
   el.innerHTML=`<form class="addf" id="addf"><h3>Treino extra — ${fmt(sel)}</h3>
     <label>Modalidade<select name="mod">${ADDMODS.map(m=>`<option value="${m}">${MODS[m][0]}</option>`).join('')}</select></label>
     <label class="km">Km<input name="km" inputmode="decimal" placeholder="ex: 2"></label>
-    <label>Minutos<input name="min" inputmode="numeric" placeholder="ex: 20"></label>
+    <label class="mn">Minutos<input name="min" inputmode="numeric" placeholder="ex: 20"></label>
     <label class="wide">Observação (opcional)<input name="note" maxlength="60"></label>
     <div class="acts"><button class="ok" type="submit" style="--c:var(--brand)">Salvar</button><button type="button" id="addc">Cancelar</button></div></form>`;
   syncAddForm();
 }
-function syncAddForm(){const f=document.getElementById('addf');if(!f)return;f.querySelector('.km').hidden=f.mod.value!=='run'}
+function syncAddForm(){const f=document.getElementById('addf');if(!f)return;f.querySelector('.km').hidden=!isKm(f.mod.value);f.querySelector('.mn').firstChild.textContent=f.mod.value==='bike'?'Minutos':'Minutos (opcional)'}
 function renderGoals(){
   const ro=readonly();
   document.getElementById('goals').innerHTML=[...Array(NW)].map((_,i)=>{const w=i+1,t=weekTotals(viewWho,w);
     const bar=(v,g,c)=>`<div class="bar" style="--c:${c}"><i style="width:${g?Math.min(100,v/g*100):0}%"></i></div>`;
-    const ed=ro?'':`<details class="wkd"><summary>Ajustar meta</summary><form class="goalf" data-w="${w}"><label>Corrida (km)<input name="km" inputmode="decimal" value="${num(t.goalKm)}"></label><label>Pedal (min)<input name="min" inputmode="numeric" value="${t.goalMin}"></label><button class="ok" type="submit" style="--c:var(--brand)">Salvar</button></form></details>`;
+    const ed=ro?'':`<details class="wkd"><summary>Ajustar meta</summary><form class="goalf" data-w="${w}">${GOALS.map(G=>`<label>${MODS[G.mod][0]} (${G.unit})<input name="${G.mod}" inputmode="decimal" value="${G.unit==='km'?num(+t.g[G.mod]||0):+t.g[G.mod]||0}"></label>`).join('')}<button class="ok" type="submit" style="--c:var(--brand)">Salvar</button></form></details>`;
     return `<div class="goal"><b>Semana ${w}</b><span class="hint">${fmt(addD(START,i*7))} a ${fmt(addD(START,Math.min(i*7+6,C.dias-1)))}</span>
-      <div class="grow"><span>Corrida</span>${bar(t.km,t.goalKm,MODS.run[1])}<span>${num(t.km)} / ${num(t.goalKm)} km</span></div>
-      <div class="grow"><span>Pedal</span>${bar(t.min,t.goalMin,MODS.bike[1])}<span>${num(t.min,0)} / ${num(t.goalMin,0)} min</span></div>${ed}</div>`}).join('');
+      ${GOALS.map(G=>{const v=t.v[G.mod],g=+t.g[G.mod]||0;return `<div class="grow"><span>${MODS[G.mod][0]}</span>${bar(v,g,MODS[G.mod][1])}<span>${G.unit==='km'?num(v):num(v,0)} / ${fmtU(g,G.unit)}</span></div>`}).join('')}${ed}</div>`}).join('');
 }
 function renderHist(){
   const ready=WHO.every(w=>STATES[w]);if(!ready)return;
   // Totais por modalidade
   const mods=['run','bike','nat','musc','pil','jiu','fut'];
   const tot={};for(const w of WHO){tot[w]={};for(const k of DATES)for(const i of itemsOf(w,k)){if(!countable(i))continue;const t=tot[w][i.mod]=tot[w][i.mod]||{p:0,d:0};if(!i.extra)t.p++;if(i.status==='done')t.d++}}
-  const kmT=w=>WHO.length&&DATES.reduce((a,k)=>a+itemsOf(w,k).filter(i=>i.status==='done'&&i.mod==='run').reduce((s,i)=>s+toNum(i.km),0),0);
+  const kmT=(w,m='run')=>DATES.reduce((a,k)=>a+itemsOf(w,k).filter(i=>i.status==='done'&&i.mod===m).reduce((s,i)=>s+toNum(i.km),0),0);
   const minT=w=>DATES.reduce((a,k)=>a+itemsOf(w,k).filter(i=>i.status==='done'&&i.mod==='bike').reduce((s,i)=>s+toNum(i.min),0),0);
   const rows=mods.filter(m=>WHO.some(w=>tot[w][m])).map(m=>`<tr><td>${MODS[m][0]}</td>${WHO.map(w=>{const t=tot[w][m];return `<td>${t?`${t.d}${t.p?' / '+t.p:''}`:'—'}</td>`}).join('')}</tr>`).join('');
   document.getElementById('tot').innerHTML=`<table><thead><tr><th>Treinos feitos</th>${WHO.map(w=>`<th>${esc(nome(w))}</th>`).join('')}</tr></thead><tbody>${rows}
     <tr><td>Corrida (km)</td>${WHO.map(w=>`<td><b>${num(kmT(w))} km</b></td>`).join('')}</tr>
-    <tr><td>Pedal (min)</td>${WHO.map(w=>`<td><b>${num(minT(w),0)} min</b></td>`).join('')}</tr></tbody></table>
+    <tr><td>Pedal (min)</td>${WHO.map(w=>`<td><b>${num(minT(w),0)} min</b></td>`).join('')}</tr>
+    <tr><td>Natação (km)</td>${WHO.map(w=>`<td><b>${num(kmT(w,'nat'))} km</b></td>`).join('')}</tr></tbody></table>
     <p class="hint">Feitos / previstos no ciclo. Treinos extras contam como feitos.</p>`;
   const last=today<START?null:today>END?END:today;
   if(!last){document.getElementById('hist').innerHTML='<p class="hint">O histórico começa a aparecer no primeiro dia do ciclo.</p>';return}
   const days=DATES.filter(k=>k<=last).reverse();
   const chip=i=>{const [n,c]=MODS[i.mod]||MODS.outro;const st=i.status==='done'?'✓':i.status==='miss'?'✗':'·';
-    const x=i.status==='done'?(i.mod==='run'&&toNum(i.km)?' '+num(i.km)+'km':i.mod==='bike'&&toNum(i.min)?' '+num(i.min,0)+'min':''):'';
+    const x=i.status==='done'?(isKm(i.mod)&&toNum(i.km)?' '+num(i.km)+'km':i.mod==='bike'&&toNum(i.min)?' '+num(i.min,0)+'min':''):'';
     return `<span class="hc ${i.status}" style="--c:${c}">${st} ${n}${x}${i.extra?' +':''}</span>`};
   document.getElementById('hist').innerHTML=`<div class="hrow hhead"><span></span>${WHO.map(w=>`<b>${esc(nome(w))}</b>`).join('')}</div>`+days.map(k=>
     `<div class="hrow"><span class="hd"><b>${DAYS[dow(k)]}</b> ${fmt(k)}</span>${WHO.map(w=>{const it=itemsOf(w,k);
@@ -178,7 +185,7 @@ document.getElementById('line').addEventListener('click',e=>{
   if(a==='cancel'){asking=null;render();return}
   if(!id)return;
   const it=itemsOf(me,sel).find(i=>i.id===id);if(!it)return;
-  if(a==='done'||a==='edit'){if(it.mod==='run'||it.mod==='bike'||it.extra){asking=id;render();const inp=document.querySelector('form.ask input');if(inp){inp.focus();inp.select()}}else mark(id,{status:'done',at:Date.now()})}
+  if(a==='done'||a==='edit'){if(isKm(it.mod)||it.mod==='bike'||(it.extra&&a==='edit')){asking=id;render();const inp=document.querySelector('form.ask input');if(inp){inp.focus();inp.select()}}else mark(id,{status:'done',at:Date.now()})}
   else if(a==='miss')mark(id,{status:'miss',at:Date.now()});
   else if(a==='undo')mark(id,null);
   else if(a==='delx'){STATES[me].extras=STATES[me].extras.filter(x=>x.id!==id);save();render()}
@@ -187,8 +194,8 @@ document.getElementById('line').addEventListener('submit',e=>{
   const f=e.target.closest('form.ask');if(!f)return;e.preventDefault();
   const id=f.dataset.i,it=itemsOf(me,sel).find(i=>i.id===id);const v=toNum(f.v.value);if(!v){f.v.focus();return}
   asking=null;
-  if(it.extra){const x=STATES[me].extras.find(e=>e.id===id);if(x){if(it.mod==='run')x.km=v;else x.min=v}save();render();return}
-  mark(id,{status:'done',at:it.status==='done'&&it.at?it.at:Date.now(),...(it.mod==='run'?{km:v}:{min:v})});
+  if(it.extra){const x=STATES[me].extras.find(e=>e.id===id);if(x){if(isKm(it.mod))x.km=v;else x.min=v}save();render();return}
+  mark(id,{status:'done',at:it.status==='done'&&it.at?it.at:Date.now(),...(isKm(it.mod)?{km:v}:{min:v})});
 });
 document.getElementById('addw').addEventListener('click',e=>{
   if(e.target.id==='addb'){adding=true;renderAdd();return}
@@ -197,14 +204,15 @@ document.getElementById('addw').addEventListener('click',e=>{
 document.getElementById('addw').addEventListener('change',e=>{if(e.target.name==='mod')syncAddForm()});
 document.getElementById('addw').addEventListener('submit',e=>{
   e.preventDefault();const f=e.target;const mod=f.mod.value,km=toNum(f.km.value),min=toNum(f.min.value);
-  if(mod==='run'&&!km){f.km.focus();return}
-  if(mod!=='run'&&!min){f.min.focus();return}
-  STATES[me].extras.push({id:'x'+uid(),date:sel,mod,km:mod==='run'?km:0,min,note:f.note.value.trim(),at:Date.now()});
+  if(isKm(mod)&&!km){f.km.focus();return}
+  if(mod==='bike'&&!min){f.min.focus();return}
+  STATES[me].extras.push({id:'x'+uid(),date:sel,mod,km:isKm(mod)?km:0,min,note:f.note.value.trim(),at:Date.now()});
   adding=false;save();render();
 });
 document.getElementById('goals').addEventListener('submit',e=>{
   e.preventDefault();const f=e.target;if(readonly())return;
-  STATES[me].metas[f.dataset.w]={km:toNum(f.km.value),min:toNum(f.min.value)};save();render();
+  const m={};for(const G of GOALS){const v=parseFloat(String(f[G.mod].value).replace(',','.'));m[G.mod]=isFinite(v)&&v>=0?v:0}
+  STATES[me].metas[f.dataset.w]=m;save();render();
 });
 document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;sel=b.dataset.k;asking=null;adding=false;render()});
 document.getElementById('wks').addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b)return;const k=addD(START,(+b.dataset.w-1)*7);sel=(today>=k&&today<=addD(k,6))?today:k;asking=null;adding=false;render()});
