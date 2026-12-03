@@ -1,16 +1,17 @@
-# Rotina de treino — 2 pessoas
+# Rotina de treino — Bruna & Fran (ciclo de 21 dias)
 
-- `public/index.html` — a página (login, dia, semana, editor).
-- `public/planos.js` — **o plano de cada pessoa** (nome, treinos, horários de acordar/dormir, detalhes dos treinos).
-  Para trocar o plano de alguém: edite e **aumente o `v`** daquela pessoa.
-- `netlify/functions/api.mts` — login e gravação dos dados (Netlify Blobs).
+- `public/planos.js` — **o ciclo** (data de início, metas da semana, treinos dia a dia) e os treinos fixos de cada pessoa (jiu e futevôlei da Bruna).
+- `public/app.js` — a lógica da página.
+- `public/index.html` — a página.
+- `netlify/functions/api.mts` — login pelo nome e gravação dos dados (Netlify Blobs).
 
-## Acesso
-- Cada pessoa entra digitando o nome: BRUNA ou FRAN (os nomes aceitos ficam em `NAMES`, em `netlify/functions/api.mts`).
-- Cada uma só marca os próprios treinos; a outra vê em modo leitura pelo seletor no topo.
+## Como funciona
+- Login digitando o nome: BRUNA ou FRAN (lista `NAMES` em `api.mts`).
+- Cada uma marca só o que é seu; no topo dá pra ver a rotina da outra (só leitura).
+- Corrida: ao tocar em "Fiz", pede os km. Pedal: pede os minutos. Isso soma na meta da semana.
+- "+ Adicionar treino feito neste dia" registra treinos extras.
+- Histórico mostra as duas lado a lado, dia a dia, mais o total por modalidade.
 
-## Publicar
-O site precisa de build (tem função), então **não funciona arrastando a pasta** no Netlify Drop.
-Use o GitHub: suba estes arquivos num repositório e, no Netlify, em
-Project configuration → Build & deploy → Link repository, escolha o repo.
-Build command: vazio · Publish directory: `public`.
+## Publicar mudanças
+Suba os arquivos no GitHub (repositório `rotina`) — o Netlify publica sozinho.
+Variável necessária no Netlify: `AUTH_SECRET`.
