@@ -32,8 +32,9 @@ const sortKey=t=>{if(/^\d\d:\d\d$/.test(t)){const [h,m]=t.split(':').map(Number)
 // ---- Estado ----
 let token=null,me=null;try{token=localStorage.getItem('rotina-token');me=localStorage.getItem('rotina-who')}catch(e){}
 const STATES={};let baseUpd=0,viewWho='a',sel=today;
-const blank=()=>({v:3,done:{},extras:[],metas:{},upd:0});
-function prep(st){if(!st||st.v!==3)return blank();st.done=st.done||{};st.extras=st.extras||[];st.metas=st.metas||{};return st}
+const SV=4; // versão dos dados (mudou quando o ciclo passou a começar em 08/12)
+const blank=()=>({v:SV,done:{},extras:[],metas:{},moved:{},upd:0});
+function prep(st){if(!st||st.v!==SV)return blank();st.done=st.done||{};st.extras=st.extras||[];st.metas=st.metas||{};st.moved=st.moved||{};return st}
 const S=()=>STATES[viewWho];
 const readonly=()=>viewWho!==me;
 const nome=w=>window.PESSOAS[w].nome;
@@ -41,6 +42,9 @@ const nome=w=>window.PESSOAS[w].nome;
 function itemsOf(who,k){
   const st=STATES[who];
   const plan=[...PLAN.filter(p=>p.date===k),...fixedFor(who,k)].map(p=>({...p,...(st.done[p.id]||{status:'todo'})}));
+  // Treinos remanejados de outro dia ("Não fiz")
+  for(const [nid,m] of Object.entries(st.moved||{}))if(m.to===k)plan.push({...m.src,id:nid,date:k,moved:true,from:m.from,...(st.done[nid]||{status:'todo'})});
+  for(const p of plan){const m=st.moved&&st.moved[p.id+'@m'];if(m)p.movedTo=m.to}
   const ex=st.extras.filter(e=>e.date===k).map(e=>({...e,status:'done',extra:true,t:''}));
   return [...plan.sort((a,b)=>sortKey(a.t)-sortKey(b.t)),...ex];
 }
@@ -125,13 +129,13 @@ function card(i){
   if(i.extra)title=`${n}${i.note?' — '+i.note:''}`;
   const res=i.status==='done'?[isKm(i.mod)&&toNum(i.km)?num(i.km)+' km':'',(i.mod==='bike'||i.extra)&&toNum(i.min)?num(i.min,0)+' min':''].filter(Boolean).join(' · '):'';
   let acts='';
-  if(ro)acts=`<span class="chip" style="--c:${i.status==='done'?c:'#888'}">${i.status==='done'?'Feito'+(res?' · '+res:''):i.status==='miss'?'Não fez':'A fazer'}</span>`;
+  if(ro)acts=`<span class="chip" style="--c:${i.status==='done'?c:'#888'}">${i.status==='done'?'Feito'+(res?' · '+res:''):i.status==='miss'?'Não fez'+(i.movedTo?` → ${DAYS[dow(i.movedTo)]} ${fmt(i.movedTo)}`:''):'A fazer'}</span>`;
   else if(asking===i.id){const isRun=isKm(i.mod);const cur=isRun?(toNum(i.km)?num(i.km):''):(toNum(i.min)?num(i.min,0):(i.dur||''));
     acts=`<form class="ask" data-i="${i.id}"><label>${isRun?'Quantos km?':'Quantos minutos?'}<input name="v" inputmode="decimal" value="${cur}" placeholder="${isRun?(i.mod==='nat'?'ex: 0,8':'ex: 3,5'):''}" required></label><button class="ok" type="submit">Salvar</button><button type="button" data-a="cancel">Cancelar</button></form>`}
   else if(i.extra)acts=`<span class="chip" style="--c:${c}">Feito${res?' · '+res:''}</span><button data-a="edit" data-i="${i.id}">Editar</button><button data-a="delx" data-i="${i.id}">Remover</button>`;
   else if(i.status==='todo')acts=`<button class="ok" data-a="done" data-i="${i.id}">Fiz</button><button data-a="miss" data-i="${i.id}">Não fiz</button>`;
-  else acts=`<span class="chip" style="--c:${i.status==='done'?c:'#888'}">${i.status==='done'?'Feito'+(res?' · '+res:''):'Não fiz'}</span>${i.status==='done'&&(isKm(i.mod)||i.mod==='bike')?`<button data-a="edit" data-i="${i.id}">Editar ${isKm(i.mod)?'km':'min'}</button>`:''}<button data-a="undo" data-i="${i.id}">Desfazer</button>`;
-  return `<li class="ev${cls}" style="--c:${c}"><time>${esc(/^\d\d:\d\d$/.test(i.t)?i.t:'')}</time><span class="dot"></span><div class="box"><div class="k">${n}${i.t&&!/^\d\d:\d\d$/.test(i.t)?' · '+esc(i.t):''}${i.fixed?' · horário fixo':''}${i.extra?' · treino extra':''}</div><div class="t">${esc(title)}</div>${desc?`<div class="d">${esc(desc)}</div>`:''}${i.obs?`<div class="why">${esc(i.obs)}</div>`:''}<div class="acts">${acts}</div></div></li>`;
+  else acts=`<span class="chip" style="--c:${i.status==='done'?c:'#888'}">${i.status==='done'?'Feito'+(res?' · '+res:''):'Não fiz'+(i.movedTo?` → foi pra ${DAYS[dow(i.movedTo)]} ${fmt(i.movedTo)}`:i.fixed?'':' · sem dia livre pra remanejar')}</span>${i.status==='done'&&(isKm(i.mod)||i.mod==='bike')?`<button data-a="edit" data-i="${i.id}">Editar ${isKm(i.mod)?'km':'min'}</button>`:''}<button data-a="undo" data-i="${i.id}">Desfazer</button>`;
+  return `<li class="ev${cls}" style="--c:${c}"><time>${esc(/^\d\d:\d\d$/.test(i.t)?i.t:'')}</time><span class="dot"></span><div class="box"><div class="k">${n}${i.t&&!/^\d\d:\d\d$/.test(i.t)?' · '+esc(i.t):''}${i.fixed?' · horário fixo':''}${i.extra?' · treino extra':''}${i.moved?` · remanejado de ${DAYS[dow(i.from)]} ${fmt(i.from)}`:''}</div><div class="t">${esc(title)}</div>${desc?`<div class="d">${esc(desc)}</div>`:''}${i.obs?`<div class="why">${esc(i.obs)}</div>`:''}<div class="acts">${acts}</div></div></li>`;
 }
 function renderAdd(){
   const el=document.getElementById('addw');if(readonly()){el.innerHTML='';return}
@@ -157,7 +161,7 @@ function renderHist(){
   const ready=WHO.every(w=>STATES[w]);if(!ready)return;
   // Totais por modalidade
   const mods=['run','bike','nat','musc','pil','jiu','fut'];
-  const tot={};for(const w of WHO){tot[w]={};for(const k of DATES)for(const i of itemsOf(w,k)){if(!countable(i))continue;const t=tot[w][i.mod]=tot[w][i.mod]||{p:0,d:0};if(!i.extra)t.p++;if(i.status==='done')t.d++}}
+  const tot={};for(const w of WHO){tot[w]={};for(const k of DATES)for(const i of itemsOf(w,k)){if(!countable(i))continue;const t=tot[w][i.mod]=tot[w][i.mod]||{p:0,d:0};if(!i.extra&&!i.moved)t.p++;if(i.status==='done')t.d++}}
   const kmT=(w,m='run')=>DATES.reduce((a,k)=>a+itemsOf(w,k).filter(i=>i.status==='done'&&i.mod===m).reduce((s,i)=>s+toNum(i.km),0),0);
   const minT=w=>DATES.reduce((a,k)=>a+itemsOf(w,k).filter(i=>i.status==='done'&&i.mod==='bike').reduce((s,i)=>s+toNum(i.min),0),0);
   const rows=mods.filter(m=>WHO.some(w=>tot[w][m])).map(m=>`<tr><td>${MODS[m][0]}</td>${WHO.map(w=>{const t=tot[w][m];return `<td>${t?`${t.d}${t.p?' / '+t.p:''}`:'—'}</td>`}).join('')}</tr>`).join('');
@@ -171,23 +175,39 @@ function renderHist(){
   const days=DATES.filter(k=>k<=last).reverse();
   const chip=i=>{const [n,c]=MODS[i.mod]||MODS.outro;const st=i.status==='done'?'✓':i.status==='miss'?'✗':'·';
     const x=i.status==='done'?(isKm(i.mod)&&toNum(i.km)?' '+num(i.km)+'km':i.mod==='bike'&&toNum(i.min)?' '+num(i.min,0)+'min':''):'';
-    return `<span class="hc ${i.status}" style="--c:${c}">${st} ${n}${x}${i.extra?' +':''}</span>`};
+    return `<span class="hc ${i.status}" style="--c:${c}">${st} ${n}${x}${i.extra?' +':''}${i.moved?' ↪':''}</span>`};
   document.getElementById('hist').innerHTML=`<div class="hrow hhead"><span></span>${WHO.map(w=>`<b>${esc(nome(w))}</b>`).join('')}</div>`+days.map(k=>
     `<div class="hrow"><span class="hd"><b>${DAYS[dow(k)]}</b> ${fmt(k)}</span>${WHO.map(w=>{const it=itemsOf(w,k);
       return `<div>${it.some(i=>i.mod==='rest')&&it.length===1?'<span class="hint">Descanso</span>':it.filter(countable).map(chip).join('')}</div>`}).join('')}</div>`).join('')+
-    `<p class="hint">✓ feito · ✗ não fez · • não marcado · + treino extra</p>`;
+    `<p class="hint">✓ feito · ✗ não fez · • não marcado · + treino extra · ↪ remanejado</p>`;
 }
 
 // ---- Ações ----
 function mark(id,patch){const st=STATES[me];if(patch===null)delete st.done[id];else st.done[id]={...(st.done[id]||{}),...patch};save();render()}
+// Escolhe o dia mais leve que sobra na semana (a partir de amanhã do treino e nunca antes de hoje)
+function pickDay(it){
+  let start=addD(it.date,1);if(start<today)start=today;if(start>END)return null;
+  const w=weekOf(start),cands=DATES.filter(k=>k>=start&&weekOf(k)===w);
+  let best=null,bs=1e9;
+  for(const k of cands){const its=itemsOf(me,k);
+    const sc=its.filter(countable).length+(its.some(x=>x.mod===it.mod&&x.status!=='miss')?3:0)+(its.some(x=>x.mod==='rest')?20:0); // descanso só em último caso
+    if(sc<bs){bs=sc;best=k}}
+  return best;
+}
+function dropMoves(id){const st=STATES[me];const nid=id+'@m';if(st.moved[nid]){dropMoves(nid);delete st.moved[nid];delete st.done[nid]}}
+function miss(it){
+  const st=STATES[me];st.done[it.id]={status:'miss',at:Date.now()};dropMoves(it.id);
+  if(!it.fixed){const to=pickDay(it);if(to)st.moved[it.id+'@m']={to,from:it.date,src:{mod:it.mod,t:it.t,title:it.title,obs:it.obs,dur:it.dur}}}
+  save();render();
+}
 document.getElementById('line').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||readonly())return;const a=b.dataset.a,id=b.dataset.i;
   if(a==='cancel'){asking=null;render();return}
   if(!id)return;
   const it=itemsOf(me,sel).find(i=>i.id===id);if(!it)return;
   if(a==='done'||a==='edit'){if(isKm(it.mod)||it.mod==='bike'||(it.extra&&a==='edit')){asking=id;render();const inp=document.querySelector('form.ask input');if(inp){inp.focus();inp.select()}}else mark(id,{status:'done',at:Date.now()})}
-  else if(a==='miss')mark(id,{status:'miss',at:Date.now()});
-  else if(a==='undo')mark(id,null);
+  else if(a==='miss')miss(it);
+  else if(a==='undo'){dropMoves(id);mark(id,null)}
   else if(a==='delx'){STATES[me].extras=STATES[me].extras.filter(x=>x.id!==id);save();render()}
 });
 document.getElementById('line').addEventListener('submit',e=>{
@@ -230,7 +250,7 @@ setInterval(()=>{if(me&&!document.hidden)refreshOther()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me){refreshOther();checkMine()}});
 async function checkMine(){
   if(pushing||(STATES[me]&&STATES[me].upd>baseUpd))return;
-  try{const st=await fetchState(me);if(st&&st.upd>baseUpd&&st.v===3){STATES[me]=prep(st);baseUpd=st.upd;cacheMine();render()}}catch(e){}
+  try{const st=await fetchState(me);if(st&&st.upd>baseUpd&&st.v===SV){STATES[me]=prep(st);baseUpd=st.upd;cacheMine();render()}}catch(e){}
 }
 
 // ---- Login ----
@@ -257,7 +277,7 @@ async function start(){
   try{
     const [mine,other]=await Promise.all([fetchState(me),fetchState(o)]);
     STATES[o]=prep(other);
-    const srv=mine&&mine.v===3?mine:null;
+    const srv=mine&&mine.v===SV?mine:null;
     baseUpd=mine?mine.upd:0;
     if(srv&&(!cached||srv.upd>=cached.upd)){STATES[me]=prep(srv);cacheMine()}
     else if(cached&&cached.upd>0){push()}

@@ -10,6 +10,7 @@
 - Cada uma marca só o que é seu; no topo dá pra ver a rotina da outra (só leitura).
 - Corrida e natação pedem os km; pedal pede os minutos; musculação e pilates contam dias. Tudo soma na meta da semana.
 - "+ Adicionar treino feito neste dia" registra treinos extras.
+- "Não fiz" joga o treino pro dia mais leve que sobra na semana (descanso só em último caso). Jiu e futevôlei (horário fixo) não são remanejados.
 - Histórico mostra as duas lado a lado, dia a dia, mais o total por modalidade.
 
 ## Publicar mudanças
