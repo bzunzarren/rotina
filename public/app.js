@@ -15,15 +15,50 @@ const num=(v,dec=1)=>{const n=Math.round((+v||0)*10**dec)/10**dec;return String(
 const toNum=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)&&n>0?n:0};
 const uid=()=>Math.random().toString(36).slice(2,9);
 
-// ---- Ciclo ----
-const C=window.CICLO,START=C.inicio,END=addD(START,C.dias-1);
-const DATES=[...Array(C.dias)].map((_,i)=>addD(START,i));
+// ---- Plano (vem da planilha treino.xlsx) ----
 const today=iso(new Date());
-const weekOf=k=>Math.floor((parse(k)-parse(START))/864e5/7)+1;
-const NW=Math.ceil(C.dias/7);
-const PLAN=window.PLANO.map((r,i)=>({id:'p'+i,date:r[0],mod:r[1],t:r[2],title:r[3],obs:r[4],dur:r[5]}));
+const wkStart=k=>addD(k,-dow(k));            // semana de segunda a domingo
+let PLAN=[],FIRST=today,LASTP=today,PLAN_ERR='';
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toLowerCase();
+const MODMAP=[[/corr/,'run'],[/pedal|bike|bicic|ciclis/,'bike'],[/nata/,'nat'],[/muscula/,'musc'],[/pilat/,'pil'],[/jiu/,'jiu'],[/fute/,'fut'],[/descan/,'rest']];
+const modOf=t=>{const n=norm(t);for(const [r,m] of MODMAP)if(r.test(n))return m;return 'outro'};
+function cellDate(v){
+  if(typeof v==='number'){const d=new Date(Math.round((v-25569)*864e5));return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())}
+  const m=String(v??'').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m)return (m[3].length===2?'20'+m[3]:m[3])+'-'+pad(m[2])+'-'+pad(m[1]);
+  const m2=String(v??'').match(/(\d{4})-(\d\d)-(\d\d)/);return m2?m2[0]:null;
+}
+function cellTime(v){
+  if(typeof v==='number'){const mins=Math.round((v%1)*1440);return pad(Math.floor(mins/60))+':'+pad(mins%60)}
+  const s=String(v??'').trim();const m=s.match(/^(\d{1,2})[:h](\d{2})?/);return m?pad(m[1])+':'+(m[2]||'00'):s;
+}
+function minutesOf(mod,txt){
+  if(mod==='pil')return 60;if(mod==='musc'||mod==='rest')return 0;
+  const t=String(txt);const til=t.match(/~\s*(\d+)\s*'/);const first=t.match(/(\d+)\s*'/);
+  if(mod==='bike')return first?+first[1]:0;
+  return til?+til[1]:first?+first[1]:0;
+}
+function metersOf(txt){let m=0;String(txt).replace(/(?:(\d+)\s*x\s*)?(\d+)\s*m\b/gi,(_,x,v)=>{m+=(+x||1)*(+v);return ''});return m}
+async function loadPlan(){
+  const r=await fetch(window.CONFIG.planilha,{cache:'no-cache'});if(!r.ok)throw new Error('Não achei a planilha '+window.CONFIG.planilha);
+  const wb=XLSX.read(await r.arrayBuffer(),{type:'array'});
+  const ws=wb.Sheets['Cronograma']||wb.Sheets[wb.SheetNames[0]];
+  const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+  const hi=rows.findIndex(r=>r.some(c=>norm(c)==='data')&&r.some(c=>norm(c)==='modalidade'));if(hi<0)throw new Error('A planilha precisa das colunas Data e Modalidade');
+  const H=rows[hi].map(norm),col=n=>H.findIndex(h=>h.startsWith(n));
+  const cD=col('data'),cM=col('modalidade'),cT=col('treino'),cH=col('horario'),cO=col('observ');
+  const seen={};const out=[];
+  for(const r of rows.slice(hi+1)){
+    const date=cellDate(r[cD]);if(!date||!String(r[cM]).trim())continue;
+    const mod=modOf(r[cM]),title=String(cT>=0?r[cT]:'').trim()||String(r[cM]).trim();
+    const key=date+'|'+mod;const n=seen[key]=(seen[key]||0)+1;
+    out.push({id:key+'|'+n,date,mod,label:String(r[cM]).trim(),t:cH>=0?cellTime(r[cH]):'',title,obs:String(cO>=0?r[cO]:'').trim(),dur:minutesOf(mod,title),m:mod==='nat'?metersOf(title):0});
+  }
+  if(!out.length)throw new Error('A planilha não tem treinos');
+  PLAN=out;FIRST=out.reduce((a,x)=>x.date<a?x.date:a,out[0].date);LASTP=out.reduce((a,x)=>x.date>a?x.date:a,out[0].date);
+}
+const allDays=(to)=>{const r=[];for(let k=FIRST;k<=to;k=addD(k,1))r.push(k);return r};
 function fixedFor(who,k){
-  const P=window.PESSOAS[who];if(!P||!P.fixos)return [];
+  const P=window.PESSOAS[who];if(!P||!P.fixos||k<FIRST||k>LASTP)return [];
   return P.fixos.filter(f=>f[0]===dow(k)).map(f=>({id:'f'+k+f[2]+f[1],date:k,mod:f[2],t:f[1],title:f[3],obs:'',dur:f[4],fixed:true}));
 }
 const sortKey=t=>{if(/^\d\d:\d\d$/.test(t)){const [h,m]=t.split(':').map(Number);return h*60+m}
@@ -32,7 +67,7 @@ const sortKey=t=>{if(/^\d\d:\d\d$/.test(t)){const [h,m]=t.split(':').map(Number)
 // ---- Estado ----
 let token=null,me=null;try{token=localStorage.getItem('rotina-token');me=localStorage.getItem('rotina-who')}catch(e){}
 const STATES={};let baseUpd=0,viewWho='a',sel=today;
-const SV=4; // versão dos dados (mudou quando o ciclo passou a começar em 08/12)
+const SV=5; // versão dos dados (5 = plano lido da planilha)
 const blank=()=>({v:SV,done:{},extras:[],metas:{},moved:{},upd:0});
 function prep(st){if(!st||st.v!==SV)return blank();st.done=st.done||{};st.extras=st.extras||[];st.metas=st.metas||{};st.moved=st.moved||{};return st}
 const S=()=>STATES[viewWho];
@@ -53,13 +88,22 @@ const countable=i=>i.mod!=='rest';
 const GOALS=[{mod:'run',unit:'km'},{mod:'bike',unit:'min'},{mod:'nat',unit:'km'},{mod:'musc',unit:'dias'},{mod:'pil',unit:'dias'}];
 const isKm=m=>m==='run'||m==='nat';
 const fmtU=(v,u)=>u==='km'?num(v)+' km':u==='min'?num(v,0)+' min':num(v,0)+(v==1?' dia':' dias');
+const weekDays=w=>[...Array(7)].map((_,i)=>addD(w,i));
+// Meta padrão da semana: tirada da planilha (pedal = minutos previstos, natação = metros previstos, musculação/pilates = dias previstos)
+function planGoals(w){
+  const g={run:0,bike:0,nat:0,musc:0,pil:0},dm=new Set(),dp=new Set();
+  for(const p of PLAN)if(wkStart(p.date)===w){if(p.mod==='bike')g.bike+=p.dur;if(p.mod==='nat')g.nat+=p.m/1000;if(p.mod==='musc')dm.add(p.date);if(p.mod==='pil')dp.add(p.date)}
+  g.nat=Math.round(g.nat*10)/10;g.musc=dm.size;g.pil=dp.size;return g;
+}
 function weekTotals(who,w){
   const v={run:0,bike:0,nat:0,musc:0,pil:0},days={musc:new Set(),pil:new Set()};
-  for(const k of DATES)if(weekOf(k)===w)for(const i of itemsOf(who,k))if(i.status==='done'){
+  for(const k of weekDays(w))for(const i of itemsOf(who,k))if(i.status==='done'){
     if(isKm(i.mod))v[i.mod]+=toNum(i.km);else if(i.mod==='bike')v.bike+=toNum(i.min);else if(days[i.mod])days[i.mod].add(k)}
   v.musc=days.musc.size;v.pil=days.pil.size;
-  const own=STATES[who].metas[w]||{};
-  const g={...C.metas[w],...('km' in own?{run:own.km,bike:own.min}:{}),...own};
+  const M=STATES[who].metas,own=M[w]||{};
+  // corrida: vale a última meta que a pessoa definiu antes desta semana
+  const prev=Object.keys(M).filter(x=>x<w&&M[x].run!=null).sort().pop();
+  const g={...planGoals(w),run:prev?M[prev].run:window.CONFIG.metaCorridaKm,...own};
   return {v,g};
 }
 
@@ -71,7 +115,7 @@ async function api(path,opt={}){
   return {status:r.status,body:b};
 }
 async function fetchState(w){const {status,body}=await api('/api/state?who='+w);if(status!==200)throw new Error(body.error||'erro');return body.state}
-function cacheMine(){try{localStorage.setItem('rotina-state3-'+me,JSON.stringify(STATES[me]))}catch(e){}}
+function cacheMine(){try{localStorage.setItem('rotina-state5-'+me,JSON.stringify(STATES[me]))}catch(e){}}
 function syncMsg(t){const e=document.getElementById('sync');e.hidden=!t;e.textContent=t||''}
 let pushTimer=null,pushing=false;
 function save(){
@@ -93,27 +137,27 @@ window.addEventListener('online',()=>{if(me&&STATES[me]&&STATES[me].upd>baseUpd)
 
 // ---- Tela ----
 let asking=null; // {id} do treino esperando km/min
-let adding=false;
+let adding=false,histN=14;
 function render(){
   if(!S())return;
-  const ro=readonly(),n=nome(viewWho),inCycle=sel>=START&&sel<=END,w=weekOf(sel);
+  const ro=readonly(),n=nome(viewWho),w=wkStart(sel);
   document.getElementById('who').innerHTML=WHO.map(x=>`<button data-who="${x}" aria-pressed="${x===viewWho}">${esc(nome(x))}${x===me?' (você)':''}</button>`).join('');
   const roEl=document.getElementById('ro');roEl.hidden=!ro;roEl.textContent=`Vendo a rotina de ${n} — só leitura.`;
   document.querySelectorAll('.mine').forEach(x=>x.hidden=ro);
   const pre=document.getElementById('pre');
-  pre.hidden=!(today<START||today>END);
-  pre.textContent=today<START?`O ciclo de 21 dias começa ${FULL[dow(START)].toLowerCase()}, ${fmt(START)}. Já dá pra ver os treinos.`:`O ciclo terminou em ${fmt(END)}. Veja o histórico abaixo.`;
+  pre.hidden=!(PLAN_ERR||today<FIRST||today>LASTP);
+  pre.textContent=PLAN_ERR?'Problema na planilha: '+PLAN_ERR:today<FIRST?`Os treinos começam ${FULL[dow(FIRST)].toLowerCase()}, ${fmt(FIRST)}.`:`A planilha de treino vai só até ${fmt(LASTP)}. Atualize o treino.xlsx pra continuar.`;
   document.getElementById('title').textContent=(ro?n:'Meu dia')+(sel===today?' — hoje':'');
-  document.getElementById('sub').textContent=`${FULL[dow(sel)]}, ${fmt(sel)}${inCycle?` · semana ${w} de ${NW}`:''}`;
-  document.getElementById('wks').innerHTML=[...Array(NW)].map((_,i)=>`<button data-w="${i+1}" aria-pressed="${w===i+1}">Semana ${i+1}</button>`).join('');
-  const wStart=addD(START,(w-1)*7);
-  document.getElementById('tabs').innerHTML=[...Array(7)].map((_,i)=>{const k=addD(wStart,i);if(k>END)return '<span></span>';
+  document.getElementById('sub').textContent=`${FULL[dow(sel)]}, ${fmt(sel)}`;
+  const minW=wkStart(FIRST),maxW=[wkStart(LASTP),wkStart(today)].sort().pop();
+  document.getElementById('wks').innerHTML=`<button data-nav="-7" ${w<=minW?'disabled':''} aria-label="Semana anterior">‹</button><b>${fmt(w)} a ${fmt(addD(w,6))}</b><button data-nav="7" ${w>=maxW?'disabled':''} aria-label="Próxima semana">›</button>`;
+  document.getElementById('tabs').innerHTML=weekDays(w).map(k=>{
     const it=itemsOf(viewWho,k).filter(countable),dn=it.filter(x=>x.status==='done').length;const p=it.length?Math.round(dn/it.length*100):0;
     return `<button class="tab${k===today?' hoje':''}" data-k="${k}" aria-pressed="${k===sel}">${k===today?'Hoje':DAYS[dow(k)]}<small>${fmt(k)}</small><span class="mini"><i style="width:${p}%"></i></span></button>`}).join('');
   const its=itemsOf(viewWho,sel),cnt=its.filter(countable),dn=cnt.filter(i=>i.status==='done').length;
   const wt=weekTotals(viewWho,w);
   document.getElementById('score').innerHTML=`<div><b>${dn}/${cnt.length}</b><span>treinos feitos no dia</span></div><div><b>${num(wt.v.run)}<small>/${num(+wt.g.run||0)} km</small></b><span>corrida na semana</span></div><div><b>${num(wt.v.bike,0)}<small>/${num(+wt.g.bike||0,0)} min</small></b><span>pedal na semana</span></div>`;
-  document.getElementById('line').innerHTML=its.length?its.map(card).join(''):`<li class="hint" style="padding:10px 0">${inCycle?'Sem treino neste dia.':'Fora do ciclo de 21 dias.'}</li>`;
+  document.getElementById('line').innerHTML=its.length?its.map(card).join(''):`<li class="hint" style="padding:10px 0">${sel>LASTP?'Ainda não tem treino na planilha pra este dia.':'Sem treino neste dia.'}</li>`;
   renderAdd();renderGoals();renderHist();
 }
 function card(i){
@@ -151,16 +195,18 @@ function renderAdd(){
 function syncAddForm(){const f=document.getElementById('addf');if(!f)return;f.querySelector('.km').hidden=!isKm(f.mod.value);f.querySelector('.mn').firstChild.textContent=f.mod.value==='bike'?'Minutos':'Minutos (opcional)'}
 function renderGoals(){
   const ro=readonly();
-  document.getElementById('goals').innerHTML=[...Array(NW)].map((_,i)=>{const w=i+1,t=weekTotals(viewWho,w);
+  const w=wkStart(sel);document.getElementById('gtitle').textContent=`Metas da semana · ${fmt(w)} a ${fmt(addD(w,6))}`;
+  document.getElementById('goals').innerHTML=[0].map(()=>{const t=weekTotals(viewWho,w);
     const bar=(v,g,c)=>`<div class="bar" style="--c:${c}"><i style="width:${g?Math.min(100,v/g*100):0}%"></i></div>`;
     const ed=ro?'':`<details class="wkd"><summary>Ajustar meta</summary><form class="goalf" data-w="${w}">${GOALS.map(G=>`<label>${MODS[G.mod][0]} (${G.unit})<input name="${G.mod}" inputmode="decimal" value="${G.unit==='km'?num(+t.g[G.mod]||0):+t.g[G.mod]||0}"></label>`).join('')}<button class="ok" type="submit" style="--c:var(--brand)">Salvar</button></form></details>`;
-    return `<div class="goal"><b>Semana ${w}</b><span class="hint">${fmt(addD(START,i*7))} a ${fmt(addD(START,Math.min(i*7+6,C.dias-1)))}</span>
-      ${GOALS.map(G=>{const v=t.v[G.mod],g=+t.g[G.mod]||0;return `<div class="grow"><span>${MODS[G.mod][0]}</span>${bar(v,g,MODS[G.mod][1])}<span>${G.unit==='km'?num(v):num(v,0)} / ${fmtU(g,G.unit)}</span></div>`}).join('')}${ed}</div>`}).join('');
+    return `<div class="goal">
+      ${GOALS.filter(G=>(+t.g[G.mod]||0)>0||t.v[G.mod]>0).map(G=>{const v=t.v[G.mod],g=+t.g[G.mod]||0;return `<div class="grow"><span>${MODS[G.mod][0]}</span>${bar(v,g,MODS[G.mod][1])}<span>${G.unit==='km'?num(v):num(v,0)} / ${fmtU(g,G.unit)}</span></div>`}).join('')}${ed}</div>`}).join('');
 }
 function renderHist(){
   const ready=WHO.every(w=>STATES[w]);if(!ready)return;
   // Totais por modalidade
   const mods=['run','bike','nat','musc','pil','jiu','fut'];
+  const DATES=allDays([LASTP,today].sort().pop());
   const tot={};for(const w of WHO){tot[w]={};for(const k of DATES)for(const i of itemsOf(w,k)){if(!countable(i))continue;const t=tot[w][i.mod]=tot[w][i.mod]||{p:0,d:0};if(!i.extra&&!i.moved)t.p++;if(i.status==='done')t.d++}}
   const kmT=(w,m='run')=>DATES.reduce((a,k)=>a+itemsOf(w,k).filter(i=>i.status==='done'&&i.mod===m).reduce((s,i)=>s+toNum(i.km),0),0);
   const minT=w=>DATES.reduce((a,k)=>a+itemsOf(w,k).filter(i=>i.status==='done'&&i.mod==='bike').reduce((s,i)=>s+toNum(i.min),0),0);
@@ -169,16 +215,16 @@ function renderHist(){
     <tr><td>Corrida (km)</td>${WHO.map(w=>`<td><b>${num(kmT(w))} km</b></td>`).join('')}</tr>
     <tr><td>Pedal (min)</td>${WHO.map(w=>`<td><b>${num(minT(w),0)} min</b></td>`).join('')}</tr>
     <tr><td>Natação (km)</td>${WHO.map(w=>`<td><b>${num(kmT(w,'nat'))} km</b></td>`).join('')}</tr></tbody></table>
-    <p class="hint">Feitos / previstos no ciclo. Treinos extras contam como feitos.</p>`;
-  const last=today<START?null:today>END?END:today;
-  if(!last){document.getElementById('hist').innerHTML='<p class="hint">O histórico começa a aparecer no primeiro dia do ciclo.</p>';return}
-  const days=DATES.filter(k=>k<=last).reverse();
+    <p class="hint">Desde ${fmt(FIRST)}. Feitos / previstos na planilha. Treinos extras contam como feitos.</p>`;
+  if(today<FIRST){document.getElementById('hist').innerHTML='<p class="hint">O histórico começa a aparecer no primeiro dia de treino.</p>';return}
+  const allD=DATES.filter(k=>k<=today).reverse(),days=allD.slice(0,histN);
   const chip=i=>{const [n,c]=MODS[i.mod]||MODS.outro;const st=i.status==='done'?'✓':i.status==='miss'?'✗':'·';
     const x=i.status==='done'?(isKm(i.mod)&&toNum(i.km)?' '+num(i.km)+'km':i.mod==='bike'&&toNum(i.min)?' '+num(i.min,0)+'min':''):'';
     return `<span class="hc ${i.status}" style="--c:${c}">${st} ${n}${x}${i.extra?' +':''}${i.moved?' ↪':''}</span>`};
   document.getElementById('hist').innerHTML=`<div class="hrow hhead"><span></span>${WHO.map(w=>`<b>${esc(nome(w))}</b>`).join('')}</div>`+days.map(k=>
     `<div class="hrow"><span class="hd"><b>${DAYS[dow(k)]}</b> ${fmt(k)}</span>${WHO.map(w=>{const it=itemsOf(w,k);
       return `<div>${it.some(i=>i.mod==='rest')&&it.length===1?'<span class="hint">Descanso</span>':it.filter(countable).map(chip).join('')}</div>`}).join('')}</div>`).join('')+
+    (allD.length>histN?`<button class="more" id="more">Mostrar mais dias</button>`:'')+
     `<p class="hint">✓ feito · ✗ não fez · • não marcado · + treino extra · ↪ remanejado</p>`;
 }
 
@@ -186,8 +232,8 @@ function renderHist(){
 function mark(id,patch){const st=STATES[me];if(patch===null)delete st.done[id];else st.done[id]={...(st.done[id]||{}),...patch};save();render()}
 // Escolhe o dia mais leve que sobra na semana (a partir de amanhã do treino e nunca antes de hoje)
 function pickDay(it){
-  let start=addD(it.date,1);if(start<today)start=today;if(start>END)return null;
-  const w=weekOf(start),cands=DATES.filter(k=>k>=start&&weekOf(k)===w);
+  let start=addD(it.date,1);if(start<today)start=today;
+  const cands=weekDays(wkStart(start)).filter(k=>k>=start);
   let best=null,bs=1e9;
   for(const k of cands){const its=itemsOf(me,k);
     const sc=its.filter(countable).length+(its.some(x=>x.mod===it.mod&&x.status!=='miss')?3:0)+(its.some(x=>x.mod==='rest')?20:0); // descanso só em último caso
@@ -235,9 +281,10 @@ document.getElementById('goals').addEventListener('submit',e=>{
   STATES[me].metas[f.dataset.w]=m;save();render();
 });
 document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;sel=b.dataset.k;asking=null;adding=false;render()});
-document.getElementById('wks').addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b)return;const k=addD(START,(+b.dataset.w-1)*7);sel=(today>=k&&today<=addD(k,6))?today:k;asking=null;adding=false;render()});
+document.getElementById('wks').addEventListener('click',e=>{const b=e.target.closest('[data-nav]');if(!b||b.disabled)return;const k=addD(wkStart(sel),+b.dataset.nav);sel=(today>=k&&today<=addD(k,6))?today:k;asking=null;adding=false;render()});
+document.getElementById('hist').addEventListener('click',e=>{if(e.target.id==='more'){histN+=14;renderHist()}});
 document.getElementById('cur').onclick=()=>{sel=clampToday();render()};
-const clampToday=()=>today<START?START:today>END?END:today;
+const clampToday=()=>today<FIRST?FIRST:today;
 document.getElementById('who').addEventListener('click',e=>{
   const b=e.target.closest('[data-who]');if(!b||b.dataset.who===viewWho)return;
   viewWho=b.dataset.who;asking=null;adding=false;render();if(viewWho!==me)refreshOther();
@@ -268,9 +315,12 @@ document.getElementById('lf').addEventListener('submit',async e=>{
 function logout(){try{localStorage.removeItem('rotina-token');localStorage.removeItem('rotina-who')}catch(e){}token=null;me=null;showLogin()}
 document.getElementById('out').onclick=logout;
 
+let planReady=null;
 async function start(){
   loginEl.hidden=true;document.getElementById('app').hidden=false;
-  let cached=null;try{cached=JSON.parse(localStorage.getItem('rotina-state3-'+me)||'null')}catch(e){}
+  if(!planReady)planReady=loadPlan().catch(e=>{PLAN_ERR=e.message});
+  await planReady;
+  let cached=null;try{cached=JSON.parse(localStorage.getItem('rotina-state5-'+me)||'null')}catch(e){}
   STATES[me]=prep(cached);
   const o=WHO.find(x=>x!==me);STATES[o]=STATES[o]||blank();
   viewWho=me;sel=clampToday();render();

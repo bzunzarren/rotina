@@ -117,6 +117,9 @@ form.ask input,.addf input,.addf select,.goalf input{min-height:42px;border:1px 
 .hc.done{background:var(--c);color:#fff}.hc.miss{opacity:.55;text-decoration:line-through}.hc.todo{opacity:.6;border-style:dashed}
 @media(max-width:600px){.hrow{grid-template-columns:52px minmax(0,1fr) minmax(0,1fr);gap:6px}.hc{font-size:12px}.grow{grid-template-columns:84px minmax(0,1fr) 96px}}
 .who{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 14px;padding:4px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.wnav{display:grid;grid-template-columns:48px 1fr 48px;gap:6px;align-items:center;margin:16px 0 0}
+.wnav b{text-align:center;font:800 20px "Barlow Condensed"}.wnav button:disabled{opacity:.3}
+.more{width:100%;margin-top:10px}
 </style>
 </head>
 <body>
@@ -140,24 +143,25 @@ form.ask input,.addf input,.addf select,.goalf input{min-height:42px;border:1px 
   </div>
   <p class="sync" id="sync" hidden></p>
   <p class="ro" id="pre" hidden></p>
-  <div class="wks" id="wks"></div>
+  <div class="wnav" id="wks"></div>
   <div class="tabs" id="tabs"></div>
   <div class="score" id="score"></div>
   <ol class="line" id="line"></ol>
   <div class="mine" id="addw"></div>
 
   <section>
-    <h2>Metas da semana</h2>
+    <h2 id="gtitle">Metas da semana</h2>
     <div id="goals"></div>
   </section>
 
   <section>
-    <h2>Histórico — 21 dias</h2>
+    <h2>Histórico</h2>
     <div id="tot"></div>
     <div id="hist"></div>
   </section>
 </main>
 </div>
+<script src="xlsx.mini.min.js"></script>
 <script src="planos.js"></script>
 <script src="app.js"></script>
 </body>
